@@ -307,6 +307,7 @@ static long buffer_ctrl(BIO *b, int cmd, long num, void *ptr)
         }
         break;
     case BIO_C_SET_BUFF_READ_DATA:
+        /* A zero length is valid and empties the read buffer. */
         if (num < 0)
             return 0;
 #if LONG_MAX > INT_MAX
@@ -330,34 +331,26 @@ static long buffer_ctrl(BIO *b, int cmd, long num, void *ptr)
         ret = 1;
         break;
     case BIO_C_SET_BUFF_SIZE:
+        /*
+         * Sizes up to DEFAULT_BUFFER_SIZE, zero included, are accepted and
+         * leave the buffers unchanged.
+         */
+        if (num < 0)
+            return 0;
+#if LONG_MAX > INT_MAX
+        if (num > INT_MAX)
+            return 0;
+#endif
         if (ptr != NULL) {
             ip = (int *)ptr;
             if (*ip == 0) {
-                if (num < 0)
-                    return 0;
-#if LONG_MAX > INT_MAX
-                if (num > INT_MAX)
-                    return 0;
-#endif
                 ibs = (int)num;
                 obs = ctx->obuf_size;
             } else { /* if (*ip == 1) */
-                if (num < 0)
-                    return 0;
-#if LONG_MAX > INT_MAX
-                if (num > INT_MAX)
-                    return 0;
-#endif
                 ibs = ctx->ibuf_size;
                 obs = (int)num;
             }
         } else {
-            if (num < 0)
-                return 0;
-#if LONG_MAX > INT_MAX
-            if (num > INT_MAX)
-                return 0;
-#endif
             ibs = (int)num;
             obs = (int)num;
         }
@@ -441,11 +434,8 @@ static long buffer_ctrl(BIO *b, int cmd, long num, void *ptr)
             ret = 0;
         break;
     case BIO_CTRL_PEEK:
-        if (num < 0)
-            return 0;
-        if (num > 0 && ptr == NULL)
-            return 0;
-        if (num == 0)
+        /* A zero length is a no-op that leaves the buffer and next BIO alone. */
+        if (num <= 0 || ptr == NULL)
             return 0;
         /* Ensure there's stuff in the input buffer */
         {
